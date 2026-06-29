@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ล่าคำสัมผัส</title>
+    <!-- Google Fonts: Mali -->
+    <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- html2canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #8C52FF;
+            --secondary: #38B6FF;
+            --success: #7ED957;
+            --danger: #FF5757;
+            --warning: #FFDE59;
+            --text-dark: #333333;
+            --bg-top: #AEE2FF;
+            --bg-bottom: #DDBBFF;
+            --bubble-size: 80px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Mali', cursive;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            background: linear-gradient(135deg, var(--bg-top), var(--bg-bottom));
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            color: var(--text-dark);
+        }
+
+        /* --- Background Effects (z-index 0) --- */
+        #bg-fx {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image: 
+                radial-gradient(circle at 20% 30%, rgba(255,255,255,0.4) 0%, transparent 10%),
+                radial-gradient(circle at 80% 70%, rgba(255,255,255,0.3) 0%, transparent 8%),
+                radial-gradient(circle at 50% 10%, rgba(255,255,255,0.5) 0%, transparent 15%);
+            background-size: 200% 200%;
+            animation: cloudMove 40s linear infinite alternate;
+        }
+        @keyframes cloudMove {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 100% 100%; }
+        }
+
+        /* --- Utility --- */
+        .hidden { display: none !important; }
+        .screen {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(255,255,255,0.3);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            overflow-y: auto;
+        }
+
+        /* --- UI Elements --- */
+        .panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 24px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+            border: 4px solid white;
+        }
+
+        h1, h2, h3 { color: var(--primary); margin-bottom: 15px; text-shadow: 1px 1px 0px white; }
+        
+        .dyn-title { color: var(--primary); font-size: 2.2rem; font-weight: 700; margin-bottom: 5px; }
+        .dyn-subtitle { color: var(--secondary); font-size: 1.2rem; margin-bottom: 25px; }
+
+        input, select, button {
+            font-size: 1.1rem;
+            padding: 12px 20px;
+            border-radius: 15px;
+            border: 2px solid #ddd;
+            margin-bottom: 15px;
+            width: 100%;
+            outline: none;
+            transition: 0.2s;
+        }
+        input:focus, select:focus { border-color: var(--secondary); }
+
+        button {
+            border: none;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            transform: translateY(0);
+        }
+        button:active { transform: translateY(2px); box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+        
+        .btn-play { background: linear-gradient(to right, #FF5757, #FF8C00); font-size: 1.3rem; padding: 15px;}
+        .btn-sec { background: var(--secondary); }
+        .btn-set { background: #888; }
+        .btn-icon { width: auto; display: inline-block; padding: 8px 15px; margin: 5px; font-size: 0.9rem;}
+
+        /* --- Game Play Area --- */
+        #bubbleArea {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            touch-action: none;
+            /* ห้ามใส่ overflow: hidden ตามคำสั่ง */
+        }
+
+        .bubble {
+            position: absolute;
+            width: var(--bubble-size);
+            height: var(--bubble-size);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: white;
+            text-shadow: 1px 1px 3px rgba(0,0,0,0.4);
+            cursor: pointer;
+            box-shadow: inset -5px -5px 15px rgba(0,0,0,0.2), inset 5px 5px 15px rgba(255,255,255,0.6), 0 5px 15px rgba(0,0,0,0.2);
+            touch-action: none; /* ป้องกันการเลื่อนจอ */
+        }
+        .bubble::after {
+            content: ''; position: absolute; top: 15%; left: 20%;
+            width: 25%; height: 25%; background: rgba(255,255,255,0.6);
+            border-radius: 50%; transform: rotate(-45deg);
+        }
+
+        #game-ui {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            pointer-events: none; /* ห้ามบัง bubbleArea */
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--text-dark);
+            background: linear-gradient(to bottom, rgba(255,255,255,0.8), transparent);
+        }
+        .hud-box { background: white; padding: 5px 15px; border-radius: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        #combo { color: var(--danger); font-size: 1.4rem; }
+
+        .target-container {
+            text-align: center;
+            margin-top: 10px;
+        }
+        .target-word {
+            display: inline-block;
+            background: var(--warning);
+            color: var(--text-dark);
+            font-size: 2.5rem;
+            font-weight: bold;
+            padding: 10px 40px;
+            border-radius: 30px;
+            border: 4px solid white;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            animation: pulseTarget 1.5s infinite alternate;
+        }
+
+        @keyframes pulseTarget { 0% { transform: scale(1); } 100% { transform: scale(1.05); } }
+
+        /* Countdown Overlay */
+        #countdown-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+        #countdown-text {
+            font-size: 8rem;
+            color: white;
+            text-shadow: 0 5px 20px rgba(0,0,0,0.5);
+            animation: popIn 1s infinite;
+        }
+
+        @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 50% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+
+        /* Screen Shake */
+        .shake { animation: shakeAnim 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shakeAnim {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* --- Summary Screen --- */
+        #summary-capture { background: white; border-radius: 24px; padding: 30px; }
+        .stars { font-size: 3rem; color: #ddd; margin: 10px 0; }
+        .star-gold { color: var(--warning); text-shadow: 0 0 10px rgba(255, 222, 89, 0.8); }
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0; text-align: left;}
+        .stat-item { background: #f5f5f5; padding: 10px 15px; border-radius: 10px; font-size: 1rem;}
+        .final-score { font-size: 2.5rem; color: var(--primary); font-weight: bold; }
+
+        /* --- Settings --- */
+        .setting-group { text-align: left; margin-bottom: 15px; }
+        .setting-group label { display: block; font-weight: bold; margin-bottom: 5px; color: var(--primary); }
+        .word-list-editor { max-height: 250px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; border-radius: 10px; margin-bottom:10px; background:#f9f9f9;}
+        .word-item { background: white; padding: 10px; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid var(--secondary); box-shadow:0 2px 4px rgba(0,0,0,0.05);}
+        .word-item input { margin-bottom: 5px; padding: 8px; font-size: 0.9rem;}
+        
+        /* Leaderboard */
+        .lb-item { display: flex; justify-content: space-between; padding: 12px; background: #f9f9f9; border-radius: 10px; margin-bottom: 8px; font-weight: bold;}
+        .lb-gold { background: linear-gradient(to right, #FFD700, #FFF8DC); border-left: 5px solid #DAA520; }
+        .lb-silver { background: linear-gradient(to right, #C0C0C0, #F5F5F5); border-left: 5px solid #A9A9A9; }
+        .lb-bronze { background: linear-gradient(to right, #CD7F32, #FAEBD7); border-left: 5px solid #8B4513; }
+
+        /* Responsive */
+        @media (max-width: 400px) {
+            .bubble { var(--bubble-size): 65px; font-size: 1.1rem; }
+            .target-word { font-size: 2rem; padding: 8px 30px; }
+            .hud-top { font-size: 1rem; padding: 10px; }
+            .panel { padding: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="bg-fx"></div>
+
+    <!-- หน้าแรก -->
+    <div id="start-screen" class="screen">
+        <div class="panel">
+            <h1 id="disp-game-name" class="dyn-title">🎤 ล่าคำสัมผัส</h1>
+            <div id="disp-teacher-school" class="dyn-subtitle">โดย ครู ญาดา วาปีเค<br>โรงเรียนสามขา</div>
+            
+            <input type="text" id="student-name" placeholder="ชื่อ-สกุล (ผู้เล่น)" autocomplete="off">
+            
+            <button class="btn-play" onclick="prepareGame()">▶ เริ่มเล่นเกม</button>
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-sec" onclick="showScreen('leaderboard-screen'); renderLeaderboard();">🏆 ตารางคะแนน</button>
+                <button class="btn-set" onclick="openSettings()">⚙️ ตั้งค่า</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- หน้าเล่นเกม -->
+    <div id="game-screen" class="screen hidden" style="padding:0; background:none; backdrop-filter:none;">
+        <div id="bubbleArea"></div>
+        <div id="game-ui">
+            <div class="hud-top">
+                <div class="hud-box">⏱ <span id="ui-time">60</span>s</div>
+                <div class="hud-box">🔥 Combo: <span id="combo">0</span></div>
+                <div class="hud-box">⭐ <span id="ui-score">0</span></div>
+            </div>
+            <div class="target-container">
+                <div class="target-word" id="ui-target-word">เตรียมพร้อม</div>
+            </div>
+        </div>
+        <div id="countdown-overlay" class="hidden">
+            <div id="countdown-text">3</div>
+        </div>
+    </div>
+
+    <!-- หน้าสรุปผล -->
+    <div id="summary-screen" class="screen hidden">
+        <div class="panel" style="background:transparent; border:none; box-shadow:none;">
+            <div id="summary-capture">
+                <h1 id="sum-game-name">🎤 ล่าคำสัมผัส</h1>
+                <h2 id="sum-grade">ยอดเยี่ยม!</h2>
+                <div class="stars" id="sum-stars">★ ★ ★</div>
+                <div class="final-score">คะแนน: <span id="sum-score">0</span></div>
+                
+                <div class="stat-grid">
+                    <div class="stat-item">👤 ผู้เล่น: <span id="sum-player"></span></div>
+                    <div class="stat-item">📅 วันที่: <span id="sum-date"></span></div>
+                    <div class="stat-item">✅ ตอบถูก: <span id="sum-correct" style="color:var(--success)">0</span></div>
+                    <div class="stat-item">❌ ตอบผิด: <span id="sum-wrong" style="color:var(--danger)">0</span></div>
+                    <div class="stat-item" style="grid-column: span 2;">🔥 Combo สูงสุด: <span id="sum-max-combo" style="color:var(--primary)">0</span> ครั้งติดต่อกัน</div>
+                </div>
+                <div style="font-size:0.9rem; color:#666; margin-top:10px;" id="sum-footer"></div>
+            </div>
+            
+            <div style="margin-top: 20px; display:flex; flex-direction:column; gap:10px;">
+                <button class="btn-sec" onclick="saveScreenshot()">📸 บันทึกเป็นรูปภาพ</button>
+                <button class="btn-play" onclick="showScreen('start-screen')">🏠 กลับหน้าหลัก</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- หน้าตารางคะแนน -->
+    <div id="leaderboard-screen" class="screen hidden">
+        <div class="panel">
+            <h2>🏆 ตารางคะแนน (Top 10)</h2>
+            <div id="lb-container" style="max-height: 60vh; overflow-y:auto; margin-bottom:15px; text-align:left;">
+                <!-- แทรกจาก JS -->
+            </div>
+            <button class="btn-set" onclick="clearLeaderboard()" style="font-size:0.9rem; background:#FF5757;">ล้างข้อมูล</button>
+            <button class="btn-sec" onclick="showScreen('start-screen')">🏠 กลับหน้าหลัก</button>
+        </div>
+    </div>
+
+    <!-- หน้าตั้งค่า -->
+    <div id="settings-screen" class="screen hidden">
+        <div class="panel" style="max-height: 90vh; display:flex; flex-direction:column;">
+            <h2>⚙️ ตั้งค่าระบบ</h2>
+            <div style="overflow-y:auto; flex:1; text-align:left; padding-right:10px;">
+                <div class="setting-group">
+                    <label>ชื่อเกม:</label>
+                    <input type="text" id="set-game-name">
+                </div>
+                <div class="setting-group">
+                    <label>ชื่อคุณครู:</label>
+                    <input type="text" id="set-teacher-name">
+                </div>
+                <div class="setting-group">
+                    <label>ชื่อโรงเรียน:</label>
+                    <input type="text" id="set-school-name">
+                </div>
+                
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                    <div class="setting-group">
+                        <label>เวลา (วินาที):</label>
+                        <input type="number" id="set-time" min="10" max="300">
+                    </div>
+                    <div class="setting-group">
+                        <label>จำนวนฟองในจอ:</label>
+                        <input type="number" id="set-bubbles" min="3" max="15">
+                    </div>
+                </div>
+                <div class="setting-group">
+                    <label>ระดับความยาก:</label>
+                    <select id="set-diff">
+                        <option value="easy">ง่าย (ช้า, คำลวงน้อย)</option>
+                        <option value="normal">ปานกลาง (พอดีๆ)</option>
+                        <option value="hard">ยาก (เร็ว, คำลวงเยอะ)</option>
+                    </select>
+                </div>
+                <div class="setting-group" style="display:flex; align-items:center; gap:10px;">
+                    <input type="checkbox" id="set-sound" style="width:auto; margin:0; transform:scale(1.5);">
+                    <label style="margin:0;">เปิดเสียงประกอบ (เปิดครั้งแรกในเบราว์เซอร์)</label>
+                </div>
+
+                <hr style="margin:20px 0; border:1px solid #eee;">
+                
+                <div class="setting-group">
+                    <label>📚 จัดการชุดคำคล้องจอง</label>
+                    <div id="word-editor-list" class="word-list-editor">
+                        <!-- แทรกจาก JS -->
+                    </div>
+                    <button class="btn-icon btn-sec" onclick="addWordPairUI()">+ เพิ่มชุดคำ</button>
+                </div>
+            </div>
+            
+            <div style="margin-top:20px; display:flex; gap:10px;">
+                <button class="btn-play" onclick="saveSettings()">💾 บันทึกการตั้งค่า</button>
+                <button class="btn-set" onclick="loadSettingsToUI(); showScreen('start-screen')">❌ ยกเลิก</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+/* =========================================
+   1. State & Configuration
+========================================= */
+const DEFAULT_CONFIG = {
+    teacherName: "ครู ญาดา วาปีเค",
+    schoolName: "โรงเรียนสามขา",
+    gameName: "🎤 ล่าคำสัมผัส",
+    timeLimit: 60,
+    maxBubbles: 6,
+    difficulty: "normal",
+    soundEnabled: true,
+    wordPairs: [
+        { target: "นา", correct: ["ตา","ปลา","มา","ฟ้า","ยา"], wrong: ["นก","ใจ","โต","ม้า","ดิน"] },
+        { target: "ใจ", correct: ["ไป","ไม้","ใหม่","ไหน","ใคร"], wrong: ["นอน","ดี","ลม","ชม","ดาว"] },
+        { target: "ดาว", correct: ["ขาว","หนาว","ยาว","ก้าว","ข้าว"], wrong: ["เดือน","มืด","ลม","บิน","นก"] },
+        { target: "มือ", correct: ["คือ","ลือ","ถือ","ซื้อ","รื้อ"], wrong: ["เท้า","ปาก","ตา","หู","ผม"] },
+        { target: "เดิน", correct: ["เนิน","เทิน","เชิญ","เมิน","เกิน"], wrong: ["วิ่ง","นั่ง","นอน","ยืน","ไป"] },
+        { target: "ดิน", correct: ["หิน","ถิ่น","กิน","บิน","ริน"], wrong: ["น้ำ","ลม","ไฟ","ฟ้า","เมฆ"] },
+        { target: "ปลา", correct: ["ตา","นา","มา","หา","พา"], wrong: ["กุ้ง","หอย","ปู","เป็ด","ไก่"] },
+        { target: "หมู", correct: ["ดู","หนู","หู","ปู","งู"], wrong: ["หมา","แมว","ไก่","นก","วัว"] }
+    ]
+};
+
+let config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+
+let state = {
+    player: "",
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    correct: 0,
+    wrong: 0,
+    timeLeft: 0,
+    currentPair: null,
+    gameRunning: false,
+    animFrame: null,
+    timerInt: null,
+    spawnInt: null,
+    bubbles: [], // array of bubble objects
+    audioCtx: null
+};
+
+// Colors for bubbles
+const colors = ['#FF5757', '#38B6FF', '#7ED957', '#FFDE59', '#FF8C00', '#DDBBFF', '#FF91D8'];
+
+/* =========================================
+   2. Audio System (Web Audio API)
+========================================= */
+function initAudio() {
+    if (!state.audioCtx && config.soundEnabled) {
+        try {
+            state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        } catch (e) {
+            console.warn("AudioContext not supported");
+        }
+    }
+}
+
+function playSound(type) {
+    if (!config.soundEnabled || !state.audioCtx) return;
+    if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+    
+    const osc = state.audioCtx.createOscillator();
+    const gain = state.audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(state.audioCtx.destination);
+
+    if (type === 'correct') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(600, state.audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1200, state.audioCtx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.5, state.audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, state.audioCtx.currentTime + 0.3);
+        osc.start();
+        osc.stop(state.audioCtx.currentTime + 0.3);
+    } else if (type === 'wrong') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, state.audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(100, state.audioCtx.currentTime + 0.2);
+        gain.gain.setValueAtTime(0.5, state.audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, state.audioCtx.currentTime + 0.3);
+        osc.start();
+        osc.stop(state.audioCtx.currentTime + 0.3);
+    } else if (type === 'pop') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(400, state.audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.2, state.audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, state.audioCtx.currentTime + 0.1);
+        osc.start();
+        osc.stop(state.audioCtx.currentTime + 0.1);
+    }
+}
+
+// Initialize audio on first click anywhere
+document.addEventListener('pointerdown', initAudio, { once: true });
+
+/* =========================================
+   3. Initialization & Data Management
+========================================= */
+window.onload = () => {
+    loadSettings();
+    updateTitles();
+    showScreen('start-screen');
+};
+
+function showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+}
+
+function updateTitles() {
+    document.getElementById('disp-game-name').innerText = config.gameName;
+    document.getElementById('disp-teacher-school').innerHTML = `โดย ${config.teacherName}<br>${config.schoolName}`;
+}
+
+function loadSettings() {
+    let saved = localStorage.getItem('laKhamConfig');
+    if (saved) {
+        try {
+            let parsed = JSON.parse(saved);
+            // Merge with default to ensure no missing keys
+            config = { ...DEFAULT_CONFIG, ...parsed };
+        } catch (e) {
+            config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+        }
+    }
+}
+
+function getThaiDate() {
+    const d = new Date();
+    const months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear() + 543}`;
+}
+
+/* =========================================
+   4. Core Game Engine (Strict Adherence)
+========================================= */
+function prepareGame() {
+    let nameInput = document.getElementById('student-name').value.trim();
+    state.player = nameInput || "ผู้เล่นไม่ระบุชื่อ";
+    
+    if(config.wordPairs.length === 0) {
+        alert("ไม่มีชุดคำศัพท์ กรุณาเพิ่มในตั้งค่าก่อนครับ");
+        return;
+    }
+
+    showScreen('game-screen');
+    
+    // Reset Stats
+    state.score = 0;
+    state.combo = 0;
+    state.maxCombo = 0;
+    state.correct = 0;
+    state.wrong = 0;
+    state.timeLeft = config.timeLimit;
+    state.bubbles = [];
+    document.getElementById('bubbleArea').innerHTML = '';
+    
+    updateHUD();
+    document.getElementById('ui-target-word').innerText = "เตรียมพร้อม...";
+    
+    // 3-2-1 Countdown
+    let cdOverlay = document.getElementById('countdown-overlay');
+    let cdText = document.getElementById('countdown-text');
+    cdOverlay.classList.remove('hidden');
+    
+    let count = 3;
+    cdText.innerText = count;
+    playSound('pop');
+    
+    let cdInt = setInterval(() => {
+        count--;
+        if (count > 0) {
+            cdText.innerText = count;
+            playSound('pop');
+        } else if (count === 0) {
+            cdText.innerText = "เริ่ม!";
+            playSound('correct');
+        } else {
+            clearInterval(cdInt);
+            cdOverlay.classList.add('hidden');
+            startActiveGame();
+        }
+    }, 1000);
+}
+
+function startActiveGame() {
+    state.gameRunning = true;
+    pickNewTargetWord();
+    
+    // Spawn initial bubble immediately
+    spawnBubble();
+
+    // Start Spawn interval
+    let spawnRate = config.difficulty === 'hard' ? 800 : config.difficulty === 'easy' ? 1500 : 1000;
+    state.spawnInt = setInterval(() => {
+        if (state.bubbles.length < config.maxBubbles) {
+            spawnBubble();
+        }
+    }, spawnRate);
+
+    // Start Timer
+    state.timerInt = setInterval(() => {
+        state.timeLeft--;
+        updateHUD();
+        if (state.timeLeft <= 0) endGame();
+    }, 1000);
+
+    // Start Animation Loop (CRITICAL)
+    if (state.animFrame) cancelAnimationFrame(state.animFrame);
+    requestAnimationFrame(moveBubbles);
+}
+
+function pickNewTargetWord() {
+    let oldTarget = state.currentPair ? state.currentPair.target : null;
+    let pool = config.wordPairs.filter(p => p.target !== oldTarget);
+    if(pool.length === 0) pool = config.wordPairs; // fallback
+    
+    state.currentPair = pool[Math.floor(Math.random() * pool.length)];
+    
+    let twEl = document.getElementById('ui-target-word');
+    twEl.innerText = state.currentPair.target;
+    
+    // Retrigger animation
+    twEl.style.animation = 'none';
+    twEl.offsetHeight; /* trigger reflow */
+    twEl.style.animation = null;
+}
+
+// The core movement loop
+function moveBubbles() {
+    if (!state.gameRunning) return;
+
+    let bArea = document.getElementById('bubbleArea');
+    let size = 80; // --bubble-size
+
+    for (let i = state.bubbles.length - 1; i >= 0; i--) {
+        let b = state.bubbles[i];
+        
+        // Move logically
+        b.y -= b.speed;
+        
+        // Render visually
+        b.el.style.top = b.y + 'px';
+
+        // Check bounds (Remove only when fully out of top screen)
+        if (b.y < -size) {
+            bArea.removeChild(b.el);
+            state.bubbles.splice(i, 1);
+        }
+    }
+
+    state.animFrame = requestAnimationFrame(moveBubbles);
+}
+
+function spawnBubble() {
+    if (!state.gameRunning) return;
+    
+    let bArea = document.getElementById('bubbleArea');
+    let size = 80;
+    
+    // Determine type based on difficulty
+    let isCorrect = Math.random() > (config.difficulty === 'hard' ? 0.6 : config.difficulty === 'easy' ? 0.3 : 0.4);
+    
+    let wordList = isCorrect ? state.currentPair.correct : state.currentPair.wrong;
+    if(!wordList || wordList.length===0) return;
+    let word = wordList[Math.floor(Math.random() * wordList.length)];
+
+    let el = document.createElement('div');
+    el.className = 'bubble';
+    el.innerText = word;
+    el.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+    
+    // Positioning
+    let maxLeft = window.innerWidth - size;
+    let startLeft = Math.random() * maxLeft;
+    let startTop = window.innerHeight + 10; // Start slightly below screen
+    
+    el.style.left = startLeft + 'px';
+    el.style.top = startTop + 'px';
+    
+    // Pointerdown interaction (replaces onclick, works for touch/mouse)
+    el.addEventListener('pointerdown', (e) => handleBubbleTap(e, el, isCorrect), { passive: false });
+
+    bArea.appendChild(el);
+
+    // Speed calculation
+    let baseSpeed = config.difficulty === 'hard' ? 2.5 : config.difficulty === 'easy' ? 1.0 : 1.5;
+    // Slight random variation
+    let speed = baseSpeed + (Math.random() * 0.5);
+    // Scale by screen height to ensure consistent feeling across devices
+    let scaledSpeed = speed * (window.innerHeight / 800);
+
+    state.bubbles.push({
+        el: el,
+        y: startTop,
+        speed: scaledSpeed,
+        isCorrect: isCorrect
+    });
+}
+
+function handleBubbleTap(e, el, isCorrect) {
+    e.preventDefault(); // Prevent scroll/zoom
+    if (el.dataset.popped) return; // Prevent double tap
+    el.dataset.popped = "true";
+
+    // Visual pop effect
+    el.style.transform = 'scale(1.5)';
+    el.style.opacity = '0';
+    
+    if (isCorrect) {
+        playSound('correct');
+        state.score += 10 + (state.combo * 2);
+        state.combo++;
+        if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+        state.correct++;
+        
+        // Clear bubbles and pick new word
+        clearAllBubbles();
+        pickNewTargetWord();
+        // Immediately spawn one to keep flow going
+        setTimeout(spawnBubble, 100); 
+
+    } else {
+        playSound('wrong');
+        state.score = Math.max(0, state.score - 5);
+        state.combo = 0;
+        state.wrong++;
+        
+        // Screen shake
+        document.body.classList.add('shake');
+        setTimeout(() => document.body.classList.remove('shake'), 400);
+    }
+    
+    updateHUD();
+
+    // Remove logic
+    let index = state.bubbles.findIndex(b => b.el === el);
+    if (index > -1) {
+        state.bubbles.splice(index, 1);
+    }
+    setTimeout(() => {
+        if(el.parentElement) el.parentElement.removeChild(el);
+    }, 200); // Wait for scale transition
+    
+    // Spawn replacement to keep screen busy
+    if(state.gameRunning && !isCorrect) spawnBubble();
+}
+
+function clearAllBubbles() {
+    let bArea = document.getElementById('bubbleArea');
+    bArea.innerHTML = '';
+    state.bubbles = [];
+}
+
+function updateHUD() {
+    document.getElementById('ui-time').innerText = state.timeLeft;
+    document.getElementById('ui-score').innerText = state.score;
+    let cb = document.getElementById('combo');
+    cb.innerText = state.combo;
+    if(state.combo > 0) {
+        cb.style.transform = 'scale(1.3)';
+        setTimeout(() => cb.style.transform = 'scale(1)', 100);
+    }
+}
+
+/* =========================================
+   5. Summary & Export
+========================================= */
+function endGame() {
+    state.gameRunning = false;
+    clearInterval(state.timerInt);
+    clearInterval(state.spawnInt);
+    cancelAnimationFrame(state.animFrame);
+    
+    document.getElementById('game-screen').classList.add('hidden');
+    document.body.classList.remove('shake');
+    
+    // Build Summary
+    let total = state.correct + state.wrong;
+    let acc = total > 0 ? (state.correct / total) * 100 : 0;
+    
+    let grade = "";
+    let stars = "";
+    if (acc >= 80) { grade = "ยอดเยี่ยม!"; stars = "<span class='star-gold'>★</span><span class='star-gold'>★</span><span class='star-gold'>★</span>"; }
+    else if (acc >= 50) { grade = "เก่งมาก!"; stars = "<span class='star-gold'>★</span><span class='star-gold'>★</span><span>★</span>"; }
+    else if (acc > 0) { grade = "พยายามได้ดี!"; stars = "<span class='star-gold'>★</span><span>★</span><span>★</span>"; }
+    else { grade = "ลองใหม่อีกครั้งนะ"; stars = "<span>★</span><span>★</span><span>★</span>"; }
+
+    document.getElementById('sum-game-name').innerText = config.gameName;
+    document.getElementById('sum-grade').innerText = grade;
+    document.getElementById('sum-stars').innerHTML = stars;
+    document.getElementById('sum-score').innerText = state.score;
+    document.getElementById('sum-player').innerText = state.player;
+    document.getElementById('sum-date').innerText = getThaiDate();
+    document.getElementById('sum-correct').innerText = state.correct;
+    document.getElementById('sum-wrong').innerText = state.wrong;
+    document.getElementById('sum-max-combo').innerText = state.maxCombo;
+    document.getElementById('sum-footer').innerText = `โดย ${config.teacherName} | ${config.schoolName}`;
+    
+    saveToLeaderboard();
+    showScreen('summary-screen');
+}
+
+function saveScreenshot() {
+    let captureArea = document.getElementById('summary-capture');
+    if (typeof html2canvas === 'undefined') {
+        alert("ไม่สามารถโหลดระบบบันทึกภาพได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต");
+        return;
+    }
+    html2canvas(captureArea, { backgroundColor: "#ffffff", scale: 2 }).then(canvas => {
+        let link = document.createElement('a');
+        link.download = `ล่าคำสัมผัส_${state.player}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    }).catch(err => {
+        alert("เกิดข้อผิดพลาดในการบันทึกภาพ");
+        console.error(err);
+    });
+}
+
+/* =========================================
+   6. Leaderboard (LocalStorage)
+========================================= */
+function saveToLeaderboard() {
+    if(state.score <= 0) return;
+    let lb = JSON.parse(localStorage.getItem('laKhamLB') || '[]');
+    lb.push({
+        name: state.player,
+        score: state.score,
+        date: getThaiDate()
+    });
+    lb.sort((a, b) => b.score - a.score);
+    lb = lb.slice(0, 10); // Keep top 10
+    localStorage.setItem('laKhamLB', JSON.stringify(lb));
+}
+
+function renderLeaderboard() {
+    let lb = JSON.parse(localStorage.getItem('laKhamLB') || '[]');
+    let html = "";
+    if (lb.length === 0) {
+        html = "<p style='text-align:center;'>ยังไม่มีสถิติ</p>";
+    } else {
+        lb.forEach((entry, i) => {
+            let cls = "";
+            let medal = `${i+1}. `;
+            if(i===0){ cls = "lb-gold"; medal = "🥇 ";}
+            else if(i===1){ cls = "lb-silver"; medal = "🥈 ";}
+            else if(i===2){ cls = "lb-bronze"; medal = "🥉 ";}
+            
+            html += `<div class="lb-item ${cls}">
+                        <span>${medal}${entry.name}</span>
+                        <span style="color:var(--primary)">${entry.score} ค.</span>
+                     </div>`;
+        });
+    }
+    document.getElementById('lb-container').innerHTML = html;
+}
+
+function clearLeaderboard() {
+    if(confirm("ต้องการล้างข้อมูลตารางคะแนนทั้งหมดหรือไม่?")) {
+        localStorage.removeItem('laKhamLB');
+        renderLeaderboard();
+    }
+}
+
+/* =========================================
+   7. Settings Management
+========================================= */
+function openSettings() {
+    loadSettingsToUI();
+    showScreen('settings-screen');
+}
+
+function loadSettingsToUI() {
+    document.getElementById('set-game-name').value = config.gameName;
+    document.getElementById('set-teacher-name').value = config.teacherName;
+    document.getElementById('set-school-name').value = config.schoolName;
+    document.getElementById('set-time').value = config.timeLimit;
+    document.getElementById('set-bubbles').value = config.maxBubbles;
+    document.getElementById('set-diff').value = config.difficulty;
+    document.getElementById('set-sound').checked = config.soundEnabled;
+    
+    renderWordEditor();
+}
+
+function renderWordEditor() {
+    let container = document.getElementById('word-editor-list');
+    let html = "";
+    config.wordPairs.forEach((pair, index) => {
+        html += `
+        <div class="word-item" id="witem-${index}">
+            <div style="display:flex; justify-content:space-between;">
+                <strong>ชุดที่ ${index+1}</strong>
+                <button onclick="removeWordPair(${index})" style="width:auto; padding:2px 8px; font-size:0.8rem; background:var(--danger); margin-bottom:5px;">ลบ</button>
+            </div>
+            <input type="text" id="wtarget-${index}" placeholder="คำโจทย์ (เช่น นา)" value="${pair.target}">
+            <input type="text" id="wcorrect-${index}" placeholder="คำคล้องจอง (คั่นด้วยลูกน้ำ เช่น ตา,ปลา)" value="${pair.correct.join(',')}">
+            <input type="text" id="wwrong-${index}" placeholder="คำลวง (คั่นด้วยลูกน้ำ เช่น นก,ไม้)" value="${pair.wrong.join(',')}">
+        </div>`;
+    });
+    container.innerHTML = html;
+}
+
+function addWordPairUI() {
+    config.wordPairs.push({ target: "", correct: [], wrong: [] });
+    renderWordEditor();
+    let container = document.getElementById('word-editor-list');
+    container.scrollTop = container.scrollHeight;
+}
+
+function removeWordPair(index) {
+    if(confirm("ลบชุดคำนี้?")) {
+        config.wordPairs.splice(index, 1);
+        renderWordEditor();
+    }
+}
+
+function saveSettings() {
+    // Collect basics
+    config.gameName = document.getElementById('set-game-name').value.trim() || DEFAULT_CONFIG.gameName;
+    config.teacherName = document.getElementById('set-teacher-name').value.trim() || DEFAULT_CONFIG.teacherName;
+    config.schoolName = document.getElementById('set-school-name').value.trim() || DEFAULT_CONFIG.schoolName;
+    config.timeLimit = parseInt(document.getElementById('set-time').value) || 60;
+    config.maxBubbles = parseInt(document.getElementById('set-bubbles').value) || 5;
+    config.difficulty = document.getElementById('set-diff').value;
+    config.soundEnabled = document.getElementById('set-sound').checked;
+    
+    // Collect words
+    let newPairs = [];
+    let items = document.querySelectorAll('.word-item');
+    let hasError = false;
+    items.forEach((item) => {
+        let idStr = item.id.split('-')[1];
+        let target = document.getElementById(`wtarget-${idStr}`).value.trim();
+        let correctStr = document.getElementById(`wcorrect-${idStr}`).value;
+        let wrongStr = document.getElementById(`wwrong-${idStr}`).value;
+        
+        if (target) {
+            let correctArr = correctStr.split(',').map(s=>s.trim()).filter(s=>s);
+            let wrongArr = wrongStr.split(',').map(s=>s.trim()).filter(s=>s);
+            if(correctArr.length > 0 && wrongArr.length > 0) {
+                newPairs.push({ target, correct: correctArr, wrong: wrongArr });
+            } else {
+                hasError = true;
+            }
+        }
+    });
+
+    if (newPairs.length === 0) {
+        alert("ต้องมีชุดคำอย่างน้อย 1 ชุด และแต่ละชุดต้องมีทั้งคำถูกและคำผิด");
+        return;
+    }
+    if (hasError) {
+        alert("บางชุดคำถูกข้ามไปเนื่องจากข้อมูลไม่ครบ (ต้องมีทั้งคำถูกและคำผิด)");
+    }
+
+    config.wordPairs = newPairs;
+    
+    // Save to local storage
+    localStorage.setItem('laKhamConfig', JSON.stringify(config));
+    
+    updateTitles();
+    alert("บันทึกการตั้งค่าเรียบร้อยแล้ว");
+    showScreen('start-screen');
+}
+
+</script>
+</body>
+</html>
